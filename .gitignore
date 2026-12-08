@@ -1,3 +1,4 @@
 .hallmark/
 node_modules/
 *.doc
+src/
