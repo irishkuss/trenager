@@ -125,6 +125,18 @@
               <span class="input-unit__suffix" id="exam-unit"></span>
             </span>
           </label>
+          <p class="exam__batch" id="exam-batch">
+            <span class="label">Партия</span>
+            <b><span id="exam-batch-done">0</span> из <span id="exam-batch-total">3</span></b>
+            <span class="exam__batch-clock">партия <b id="exam-batch-index">1 из 4</b></span>
+            <span class="exam__batch-clock">в форме осталось <b id="exam-batch-clock">5:00</b></span>
+            <span class="exam__batch-note" id="exam-batch-note">В этой партии осталось задач: 3</span>
+            <span class="exam__pool" id="exam-pool" hidden></span>
+          </p>
+          <div class="exam__try">
+            <button type="button" class="btn btn--primary" id="exam-try">Проверить и зафиксировать</button>
+            <button type="button" class="btn btn--ghost btn--sm" id="exam-add" hidden>+ Добавить задачу в партию</button>
+          </div>
           <div class="exam__nav">
             <button type="button" class="btn btn--ghost" id="exam-prev">Назад</button>
             <button type="button" class="btn btn--primary" id="exam-next">Следующая</button>

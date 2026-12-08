@@ -4,6 +4,8 @@
   var DATA = window.KARTOSHKA;
   var TASKS = DATA.tasks;
   var NUMERIC = TASKS.filter(function (t) { return t.kind !== 'эссе'; });
+  var NUMERIC_BY_ID = {};
+  NUMERIC.forEach(function (t) { NUMERIC_BY_ID[t.id] = t; });
   var STORE = 'kartoshka-v1';
   var QUEST_STORE = 'kartoshka-quest-v1';
   var BOARD_STORE = 'kartoshka-leaderboard-v1';
@@ -171,7 +173,9 @@
     filter: 'all',
     trainQueue: [],
     exam: null,
+    examNav: [],
     timer: null,
+    frozenLeft: null,
   };
   var views = { task: $('view-task'), exam: $('view-exam'), result: $('view-result') };
 
@@ -476,31 +480,49 @@
 
   /* ---------- экзамен ---------- */
   var EXAM_MINUTES = 15;
+  var EXAM_PAUSE = 60000;
+  var BATCH = 3;
   function startExam() {
     var pool = NUMERIC.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 10);
-    state.exam = { pool: pool, answers: new Array(pool.length).fill(''), idx: 0, started: Date.now(), left: EXAM_MINUTES * 60 };
+    var stock = pool.slice(0, BATCH);
+    pool.forEach(function (t) { if (stock.indexOf(t) < 0) stock.push(t); });
+    var rest = NUMERIC.filter(function (t) { return stock.indexOf(t) < 0; }).map(function (t) { return t.id; }).sort(function () { return Math.random() - 0.5; });
+    state.exam = { pool: stock, answers: stock.map(function () { return ''; }), idx: 0, started: Date.now(), done: false, tries: {}, waiting: rest };
+    state.frozenLeft = null;
+    $('exam-add').hidden = true;
+    $('exam-add').dataset.id = '';
+    $('exam-pool').hidden = true;
     show('exam');
-    $('exam-brief').textContent = 'Экзамен: 10 задач за 15 минут без решений по шагам.';
     renderExam();
     startTimer();
   }
   function startTimer() {
     stopTimer();
     tick();
-    state.timer = setInterval(tick, 1000);
+    state.timer = setInterval(tick, 250);
   }
   function stopTimer() { if (state.timer) { clearInterval(state.timer); state.timer = null; } }
+  function examLeft() {
+    if (state.frozenLeft !== null) return state.frozenLeft;
+    if (!state.exam) return EXAM_MINUTES * 60;
+    return Math.max(0, EXAM_MINUTES * 60 - (Date.now() - state.exam.started) / 1000);
+  }
+  function freezeExam() { state.frozenLeft = examLeft(); stopTimer(); }
   function tick() {
-    if (!state.exam) return;
-    var left = state.exam.left - Math.floor((Date.now() - state.exam.started) / 1000);
-    state.exam.left = Math.max(0, left);
-    var m = Math.floor(state.exam.left / 60), s = state.exam.left % 60;
-    $('exam-clock').textContent = 'Осталось ' + m + ':' + String(s).padStart(2, '0');
-    if (state.exam.left === 0) { stopTimer(); finishExam(); }
+    if (state.frozenLeft !== null) return;
+    var ex = state.exam;
+    if (!ex || ex.done) { stopTimer(); return; }
+    var left = examLeft();
+    var m = Math.floor(left / 60), sec = Math.floor(left % 60);
+    $('exam-clock').textContent = 'Осталось ' + m + ':' + String(sec).padStart(2, '0');
+    $('exam-batch-index').textContent = examParts().batch + ' из ' + examParts().batches;
+    $('exam-batch-clock').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
+    document.querySelector('.card--exam').classList.toggle('is-low', left < 60);
+    if (left <= 0) { freezeExam(); finishExam(); }
   }
   function renderExam() {
     var ex = state.exam, t = ex.pool[ex.idx];
-    $('exam-pos').textContent = 'Вопрос ' + (ex.idx + 1) + ' из ' + ex.pool.length;
+    $('exam-pos').textContent = 'Задача ' + (ex.idx + 1) + ' из ' + ex.pool.length;
     $('exam-title').textContent = t.title;
     $('exam-text').innerHTML = t.text;
     $('exam-given').innerHTML = '';
@@ -512,11 +534,32 @@
     $('exam-unit').textContent = unitSuffix(t);
     $('exam-answer').value = ex.answers[ex.idx] || '';
     $('exam-prev').disabled = ex.idx === 0;
-    $('exam-next').textContent = ex.idx === ex.pool.length - 1 ? 'К ведомости' : 'Следующая';
-    $('exam-bar').style.transform = 'scaleX(' + (ex.idx / ex.pool.length) + ')';
+    $('exam-next').textContent = ex.idx === ex.pool.length - 1 ? 'К результату' : 'Следующая';
+    $('exam-bar').style.transform = 'scaleX(' + ((ex.idx + (ex.tries[t.id] ? 1 : 0)) / ex.pool.length) + ')';
+    renderExamBatch();
     $('exam-answer').focus({ preventScroll: true });
+    $('exam-clock').setAttribute('aria-live', 'off');
   }
-  function saveExamAnswer() { state.exam.answers[state.exam.idx] = $('exam-answer').value; }
+  function renderExamBatch() {
+    var free = examParts().free, fixed = examParts().fixed;
+    $('exam-batch-done').textContent = fixed;
+    $('exam-batch-total').textContent = Math.min(BATCH, free + fixed);
+    $('exam-batch-note').textContent = free > 0
+      ? 'На первые ' + BATCH + ' задачи партии даётся ' + BATCH + ' минуты из общего времени. Зафиксируйте ответ, чтобы он засчитался, и вместо нерешённой добавьте другую.'
+      : 'Партия выполнена. На каждую следующую задачу в партии есть ещё 1 минута.';
+    $('exam-batch').classList.toggle('is-done', free <= 0);
+  }
+  function examParts() {
+    var ex = state.exam, total = ex.pool.length, left = examLeft();
+    var used = Math.max(0, Math.floor((EXAM_MINUTES * 60 - left) / 60));
+    return {
+      free: Math.max(0, BATCH - ex.idx),
+      fixed: Math.min(BATCH, ex.idx + (ex.tries[ex.pool[ex.idx].id] ? 1 : 0)),
+      batch: Math.min(Math.ceil(total / BATCH), Math.floor(used / BATCH) + 1),
+      batches: Math.ceil(total / BATCH),
+    };
+  }
+  function saveExamAnswer() { if (state.exam) state.exam.answers[state.exam.idx] = $('exam-answer').value; }
   function moveExam(d) {
     saveExamAnswer();
     var ex = state.exam;
@@ -524,12 +567,15 @@
     renderExam();
   }
   function finishExam() {
-    if (!state.exam) return;
+    if (!state.exam || state.exam.done) return;
     saveExamAnswer();
-    stopTimer();
+    state.exam.done = true;
+    freezeExam();
     var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
     ex.pool.forEach(function (t, i) {
       var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
       var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
       if (ok) right += 1;
       progress.tries += 1;
@@ -563,8 +609,68 @@
     $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
       (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
     $('result-list').innerHTML = rows.map(function (r) {
-      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + (r.ok ? 'верно' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t)) + '</span></li>';
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
     }).join('');
+  }
+  function examTriesLeft() { var ex = state.exam, left = ex.pool.length - ex.idx; for (var i = ex.idx + 1; i < ex.pool.length; i += 1) if (ex.tries[ex.pool[i].id]) left -= 1; return left; }
+  function tryExam() {
+    var ex = state.exam, t = ex.pool[ex.idx];
+    if (examTriesLeft() < 1 || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus(); return; }
+    ex.tries[t.id] = true;
+    show('exam');
+    renderExam();
+  }
+  function examPoolIds() {
+    var ex = state.exam, taken = {};
+    ex.pool.forEach(function (t) { taken[t.id] = true; });
+    return ex.waiting.filter(function (id) { return !ex.tries[id] && !taken[id] && NUMERIC_BY_ID[id]; });
+  }
+  function openExamPool() {
+    var ex = state.exam, ids = examPoolIds();
+    $('exam-pool').innerHTML = '';
+    ids.slice(0, 6).forEach(function (id) {
+      var o = document.createElement('button');
+      o.type = 'button';
+      o.className = 'btn btn--ghost btn--sm';
+      o.setAttribute('data-add', id);
+      o.textContent = NUMERIC_BY_ID[id].title;
+      $('exam-pool').appendChild(o);
+    });
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn btn--ghost btn--sm';
+    b.setAttribute('data-add', 'new');
+    b.textContent = 'Другая';
+    $('exam-pool').appendChild(b);
+    $('exam-pool').hidden = false;
+    $('exam-pool').firstElementChild && $('exam-pool').firstElementChild.focus();
+  }
+  function addExamTask() {
+    var ex = state.exam;
+    if (ex.done || ex.idx >= BATCH) return;
+    var v = $('exam-answer').value;
+    var pick = $('exam-add').dataset.id;
+    if (!pick) return;
+    if (!v || !parseNum(v)) { $('exam-pool').hidden = true; $('exam-add').dataset.id = ''; $('exam-answer').focus(); return; }
+    var ids = examPoolIds();
+    var id = pick === 'new' ? ids[Math.floor(Math.random() * ids.length)] : pick;
+    if (!id) {
+      $('exam-pool').hidden = true;
+      $('exam-add').dataset.id = '';
+      $('exam-add').hidden = true;
+      $('exam-next').focus();
+      return;
+    }
+    ex.answers[ex.idx] = v;
+    ex.pool.push(NUMERIC_BY_ID[id]);
+    ex.answers.push('');
+    ex.idx = ex.pool.length - 1;
+    $('exam-add').dataset.id = '';
+    $('exam-pool').hidden = true;
+    renderExam();
   }
 
   /* ---------- прогресс ---------- */
@@ -698,6 +804,18 @@
     });
     $('exam-prev').addEventListener('click', function () { moveExam(-1); });
     $('exam-next').addEventListener('click', function () { moveExam(1); });
+    $('exam-try').addEventListener('click', tryExam);
+    $('exam-add').addEventListener('click', function () {
+      if ($('exam-add').dataset.id) addExamTask();
+      else openExamPool();
+    });
+    $('exam-pool').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-add]');
+      if (!b) return;
+      $('exam-add').dataset.id = b.dataset.add;
+      $('exam-pool').hidden = true;
+      addExamTask();
+    });
     $('exam-finish').addEventListener('click', finishExam);
     $('exam-answer').addEventListener('input', saveExamAnswer);
     $('start-exam').addEventListener('click', function () {
