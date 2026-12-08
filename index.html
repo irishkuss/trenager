@@ -113,7 +113,7 @@
             <p class="card__pos" id="exam-pos"></p>
             <p class="exam__clock" id="exam-clock" aria-live="off"></p>
           </header>
-          <p class="exam__brief" id="exam-brief">Экзамен: 10 задач за 15 минут без решений по шагам.</p>
+          <p class="exam__brief" id="exam-brief">Экзамен: 10 задач, 15 минут на все, без решений по шагам. На каждую задачу есть только одна попытка.</p>
           <div class="exam__bar" aria-hidden="true"><span id="exam-bar"></span></div>
           <h2 class="card__title" id="exam-title"></h2>
           <p class="card__text" id="exam-text"></p>
@@ -125,22 +125,11 @@
               <span class="input-unit__suffix" id="exam-unit"></span>
             </span>
           </label>
-          <p class="exam__batch" id="exam-batch">
-            <span class="label">Партия</span>
-            <b><span id="exam-batch-done">0</span> из <span id="exam-batch-total">3</span></b>
-            <span class="exam__batch-clock">партия <b id="exam-batch-index">1 из 4</b></span>
-            <span class="exam__batch-clock">в форме осталось <b id="exam-batch-clock">5:00</b></span>
-            <span class="exam__batch-note" id="exam-batch-note">В этой партии осталось задач: 3</span>
-            <span class="exam__pool" id="exam-pool" hidden></span>
-          </p>
-          <div class="exam__try">
-            <button type="button" class="btn btn--primary" id="exam-try">Проверить и зафиксировать</button>
-            <button type="button" class="btn btn--ghost btn--sm" id="exam-add" hidden>+ Добавить задачу в партию</button>
-          </div>
           <div class="exam__nav">
+            <button type="button" class="btn btn--primary" id="exam-try">Проверить и зафиксировать</button>
             <button type="button" class="btn btn--ghost" id="exam-prev">Назад</button>
-            <button type="button" class="btn btn--primary" id="exam-next">Следующая</button>
-            <button type="button" class="btn btn--ghost" id="exam-finish">Завершить</button>
+            <button type="button" class="btn btn--ghost" id="exam-next">Следующая</button>
+            <button type="button" class="btn btn--ghost" id="exam-finish">К ведомости</button>
           </div>
         </article>
 

@@ -4,8 +4,6 @@
   var DATA = window.KARTOSHKA;
   var TASKS = DATA.tasks;
   var NUMERIC = TASKS.filter(function (t) { return t.kind !== 'эссе'; });
-  var NUMERIC_BY_ID = {};
-  NUMERIC.forEach(function (t) { NUMERIC_BY_ID[t.id] = t; });
   var STORE = 'kartoshka-v1';
   var QUEST_STORE = 'kartoshka-quest-v1';
   var BOARD_STORE = 'kartoshka-leaderboard-v1';
@@ -173,7 +171,6 @@
     filter: 'all',
     trainQueue: [],
     exam: null,
-    examNav: [],
     timer: null,
     frozenLeft: null,
   };
@@ -481,17 +478,10 @@
   /* ---------- экзамен ---------- */
   var EXAM_MINUTES = 15;
   var EXAM_PAUSE = 60000;
-  var BATCH = 3;
   function startExam() {
     var pool = NUMERIC.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 10);
-    var stock = pool.slice(0, BATCH);
-    pool.forEach(function (t) { if (stock.indexOf(t) < 0) stock.push(t); });
-    var rest = NUMERIC.filter(function (t) { return stock.indexOf(t) < 0; }).map(function (t) { return t.id; }).sort(function () { return Math.random() - 0.5; });
-    state.exam = { pool: stock, answers: stock.map(function () { return ''; }), idx: 0, started: Date.now(), done: false, tries: {}, waiting: rest };
+    state.exam = { pool: pool, answers: pool.map(function () { return ''; }), idx: 0, started: Date.now(), done: false, tries: {} };
     state.frozenLeft = null;
-    $('exam-add').hidden = true;
-    $('exam-add').dataset.id = '';
-    $('exam-pool').hidden = true;
     show('exam');
     renderExam();
     startTimer();
@@ -515,8 +505,6 @@
     var left = examLeft();
     var m = Math.floor(left / 60), sec = Math.floor(left % 60);
     $('exam-clock').textContent = 'Осталось ' + m + ':' + String(sec).padStart(2, '0');
-    $('exam-batch-index').textContent = examParts().batch + ' из ' + examParts().batches;
-    $('exam-batch-clock').textContent = Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
     document.querySelector('.card--exam').classList.toggle('is-low', left < 60);
     if (left <= 0) { freezeExam(); finishExam(); }
   }
@@ -534,30 +522,12 @@
     $('exam-unit').textContent = unitSuffix(t);
     $('exam-answer').value = ex.answers[ex.idx] || '';
     $('exam-prev').disabled = ex.idx === 0;
-    $('exam-next').textContent = ex.idx === ex.pool.length - 1 ? 'К результату' : 'Следующая';
+    $('exam-try').textContent = ex.idx === ex.pool.length - 1 ? 'Проверить и получить ведомость' : 'Проверить и зафиксировать';
+    $('exam-next').textContent = 'Следующая';
+    $('exam-finish').textContent = ex.idx === ex.pool.length - 1 ? 'Проверить и получить ведомость' : 'Закончить и открыть ведомость';
     $('exam-bar').style.transform = 'scaleX(' + ((ex.idx + (ex.tries[t.id] ? 1 : 0)) / ex.pool.length) + ')';
-    renderExamBatch();
     $('exam-answer').focus({ preventScroll: true });
     $('exam-clock').setAttribute('aria-live', 'off');
-  }
-  function renderExamBatch() {
-    var free = examParts().free, fixed = examParts().fixed;
-    $('exam-batch-done').textContent = fixed;
-    $('exam-batch-total').textContent = Math.min(BATCH, free + fixed);
-    $('exam-batch-note').textContent = free > 0
-      ? 'На первые ' + BATCH + ' задачи партии даётся ' + BATCH + ' минуты из общего времени. Зафиксируйте ответ, чтобы он засчитался, и вместо нерешённой добавьте другую.'
-      : 'Партия выполнена. На каждую следующую задачу в партии есть ещё 1 минута.';
-    $('exam-batch').classList.toggle('is-done', free <= 0);
-  }
-  function examParts() {
-    var ex = state.exam, total = ex.pool.length, left = examLeft();
-    var used = Math.max(0, Math.floor((EXAM_MINUTES * 60 - left) / 60));
-    return {
-      free: Math.max(0, BATCH - ex.idx),
-      fixed: Math.min(BATCH, ex.idx + (ex.tries[ex.pool[ex.idx].id] ? 1 : 0)),
-      batch: Math.min(Math.ceil(total / BATCH), Math.floor(used / BATCH) + 1),
-      batches: Math.ceil(total / BATCH),
-    };
   }
   function saveExamAnswer() { if (state.exam) state.exam.answers[state.exam.idx] = $('exam-answer').value; }
   function moveExam(d) {
@@ -613,64 +583,398 @@
       return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
     }).join('');
   }
-  function examTriesLeft() { var ex = state.exam, left = ex.pool.length - ex.idx; for (var i = ex.idx + 1; i < ex.pool.length; i += 1) if (ex.tries[ex.pool[i].id]) left -= 1; return left; }
   function tryExam() {
-    var ex = state.exam, t = ex.pool[ex.idx];
-    if (examTriesLeft() < 1 || ex.done) return;
-    saveExamAnswer();
-    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus(); return; }
-    ex.tries[t.id] = true;
-    show('exam');
-    renderExam();
-  }
-  function examPoolIds() {
-    var ex = state.exam, taken = {};
-    ex.pool.forEach(function (t) { taken[t.id] = true; });
-    return ex.waiting.filter(function (id) { return !ex.tries[id] && !taken[id] && NUMERIC_BY_ID[id]; });
-  }
-  function openExamPool() {
-    var ex = state.exam, ids = examPoolIds();
-    $('exam-pool').innerHTML = '';
-    ids.slice(0, 6).forEach(function (id) {
-      var o = document.createElement('button');
-      o.type = 'button';
-      o.className = 'btn btn--ghost btn--sm';
-      o.setAttribute('data-add', id);
-      o.textContent = NUMERIC_BY_ID[id].title;
-      $('exam-pool').appendChild(o);
-    });
-    var b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'btn btn--ghost btn--sm';
-    b.setAttribute('data-add', 'new');
-    b.textContent = 'Другая';
-    $('exam-pool').appendChild(b);
-    $('exam-pool').hidden = false;
-    $('exam-pool').firstElementChild && $('exam-pool').firstElementChild.focus();
-  }
-  function addExamTask() {
     var ex = state.exam;
-    if (ex.done || ex.idx >= BATCH) return;
-    var v = $('exam-answer').value;
-    var pick = $('exam-add').dataset.id;
-    if (!pick) return;
-    if (!v || !parseNum(v)) { $('exam-pool').hidden = true; $('exam-add').dataset.id = ''; $('exam-answer').focus(); return; }
-    var ids = examPoolIds();
-    var id = pick === 'new' ? ids[Math.floor(Math.random() * ids.length)] : pick;
-    if (!id) {
-      $('exam-pool').hidden = true;
-      $('exam-add').dataset.id = '';
-      $('exam-add').hidden = true;
-      $('exam-next').focus();
-      return;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    if (ex.answers[ex.idx] === '') ex.answers[ex.idx] = $('exam-answer').value;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
     }
-    ex.answers[ex.idx] = v;
-    ex.pool.push(NUMERIC_BY_ID[id]);
-    ex.answers.push('');
-    ex.idx = ex.pool.length - 1;
-    $('exam-add').dataset.id = '';
-    $('exam-pool').hidden = true;
-    renderExam();
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function tryExam() {
+    var ex = state.exam;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    if (ex.answers[ex.idx] === '') ex.answers[ex.idx] = $('exam-answer').value;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function tryExam() {
+    var ex = state.exam;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function tryExam() {
+    var ex = state.exam;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    if (ex.answers[ex.idx] === '') ex.answers[ex.idx] = $('exam-answer').value;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function tryExam() {
+    var ex = state.exam;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    if (ex.answers[ex.idx] === '') ex.answers[ex.idx] = $('exam-answer').value;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
+  }
+  function finishExam() {
+    if (!state.exam || state.exam.done) return;
+    saveExamAnswer();
+    state.exam.done = true;
+    freezeExam();
+    var ex = state.exam, rows = [], right = 0;
+    for (var k = 0; k < ex.tries.length; k += 1) ex.answers.push('');
+    ex.pool.forEach(function (t, i) {
+      var v = parseNum(ex.answers[i]);
+      if (!v) { rows.push({ t: t, ok: false, my: '', skipped: true }); return; }
+      var ok = !isNaN(v) && Math.abs(v - t.answer) <= tol(t) + 1e-9;
+      if (ok) right += 1;
+      progress.tries += 1;
+      if (!progress.solved[t.id]) progress.solved[t.id] = true;
+      var topic = topicOf(t);
+      if (!progress.topics[topic]) progress.topics[topic] = { solved: {} };
+      progress.topics[topic].solved[t.id] = true;
+      rows.push({ t: t, ok: ok, my: ex.answers[i] });
+    });
+    save();
+    renderList();
+    renderProgress();
+    var pct = Math.round((right / ex.pool.length) * 100);
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
+      saveQuest();
+      postScore();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
+    $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
+    $('result-list').innerHTML = rows.map(function (r) {
+      var mark = r.ok ? 'верно' : (r.skipped ? 'не отвечено' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t));
+      return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + mark + '</span></li>';
+    }).join('');
+  }
+  function tryExam() {
+    var ex = state.exam;
+    if (!ex || ex.done) return;
+    saveExamAnswer();
+    if (!parseNum(ex.answers[ex.idx])) { $('exam-answer').focus({ preventScroll: true }); return; }
+    ex.tries[ex.pool[ex.idx].id] = true;
+    beep('right');
+    if (ex.idx < ex.pool.length - 1) moveExam(1);
+    else finishExam();
   }
 
   /* ---------- прогресс ---------- */
@@ -805,17 +1109,7 @@
     $('exam-prev').addEventListener('click', function () { moveExam(-1); });
     $('exam-next').addEventListener('click', function () { moveExam(1); });
     $('exam-try').addEventListener('click', tryExam);
-    $('exam-add').addEventListener('click', function () {
-      if ($('exam-add').dataset.id) addExamTask();
-      else openExamPool();
-    });
-    $('exam-pool').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-add]');
-      if (!b) return;
-      $('exam-add').dataset.id = b.dataset.add;
-      $('exam-pool').hidden = true;
-      addExamTask();
-    });
+
     $('exam-finish').addEventListener('click', finishExam);
     $('exam-answer').addEventListener('input', saveExamAnswer);
     $('start-exam').addEventListener('click', function () {
