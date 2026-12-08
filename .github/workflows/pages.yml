@@ -23,8 +23,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      - name: Убрать из архива служебные папки
+        run: |
+          cd "$RUNNER_TEMP"
+          mkdir site
+          rsync -a --exclude=.git --exclude=.github --exclude=.hallmark --exclude=src --exclude=pages --exclude='*.doc' --exclude='*.md' "$GITHUB_WORKSPACE"/ site/
+          ls site
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: .
+          path: ${{ runner.temp }}/site
       - id: deployment
         uses: actions/deploy-pages@v4
