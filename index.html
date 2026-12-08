@@ -23,7 +23,9 @@
       <a href="#quest">К началу</a>
       <a href="#norms">Нормы</a>
       <a href="#how">Как считается</a>
-          </nav>
+      <a href="#leaderboard">Лидерборд</a>
+    </nav>
+    <p class="nav__user"><span class="nav__user-label">Участник</span> <b id="nav-user">не указан</b></p>
   </div>
 </header>
 
@@ -34,7 +36,7 @@
             <h1 id="h1">Задачи на отходы и потери</h1>
       <p class="quest__lead">Двадцать три задачи выстроены в порядке от простых к сложным. Верный ответ с первой попытки даёт 10 очков, подсказка отнимает 3, после ошибки можно открыть решение. Три верных ответа подряд дают бонус.</p>
       <div class="quest__actions">
-        <button type="button" class="btn btn--primary" data-start="single">Играть по станциям</button>
+        <button type="button" class="btn btn--primary" data-start="single" id="start-btn">Ввести имя</button>
         <button type="button" class="btn btn--ghost" data-mode="exam">Экзамен</button>
       </div>
     </div>
@@ -44,16 +46,16 @@
         <dl class="quest__hud">
           <div><dt>Очки</dt><dd id="hud-score">0</dd></div>
           <div><dt>Серия</dt><dd id="hud-streak">0</dd></div>
-          <div><dt>Станции</dt><dd><span id="hud-stations">0</span> / <span id="hud-stations-total">23</span></dd></div>
+          <div><dt>Задачи</dt><dd><span id="hud-stations">0</span> / <span id="hud-stations-total">23</span></dd></div>
           <div><dt>Звёзды</dt><dd id="hud-stars">0</dd></div>
         </dl>
         <div class="quest__meter" aria-hidden="true"><span id="hud-meter"></span></div>
       </header>
 
       <div class="quest__maphead">
-        <p class="label quest__maplabel">23 станции, четыре из них боссы с разбором словами</p>
+        <p class="label quest__maplabel">23 задачи, четыре из них решаются разбором словами</p>
         <div class="modes" role="group" aria-label="Режим работы" id="modes">
-          <button type="button" class="mode is-on" aria-pressed="true" data-mode="single">По станциям</button>
+          <button type="button" class="mode is-on" aria-pressed="true" data-mode="single">По порядку</button>
           <button type="button" class="mode" aria-pressed="false" data-mode="train">Тренировка подряд</button>
           <button type="button" class="mode" aria-pressed="false" data-mode="exam">Экзамен: 10 задач</button>
         </div>
@@ -138,7 +140,7 @@
           <ol class="result__list" id="result-list"></ol>
           <div class="result__actions">
             <button type="button" class="btn btn--primary" id="result-again">Новая смена</button>
-            <button type="button" class="btn btn--ghost" id="result-single">К карте станций</button>
+            <button type="button" class="btn btn--ghost" id="result-single">К списку задач</button>
           </div>
         </article>
       </div>
@@ -228,6 +230,34 @@
     </div>
   </section>
 
+  <!-- Leaderboard -->
+  <section class="lead wrap" id="leaderboard" aria-labelledby="lead-title">
+    <div class="lead__head">
+      <h2 id="lead-title">Лидерборд</h2>
+      <p>Результаты участников по именам. Считаются очки за верные ответы: 10 за первую попытку, 4 с подсказкой, 2 при повторе, плюс бонус за серию и очки за экзамен. Результат сохраняется в этом браузере, имя можно сменить.</p>
+    </div>
+    <table class="t t--lead">
+      <caption class="sr">Результаты участников</caption>
+      <thead><tr><th scope="col">№</th><th scope="col">Участник</th><th scope="col" class="num">Очки</th><th scope="col" class="num">Задачи</th><th scope="col">Лучший экзамен</th><th scope="col">Место</th><th scope="col"><span class="sr">Действие</span></th></tr></thead>
+      <tbody id="lead-body"></tbody>
+    </table>
+    <div class="lead__empty" id="lead-empty">
+      <p class="lead__empty-title">Список пуст</p>
+      <p>Введите имя в начале страницы: оно появится здесь вместе с очками и числом решённых задач.</p>
+    </div>
+    <dl class="lead__how">
+      <div><dt>Очки за ответ</dt><dd>10</dd><span>первая попытка без подсказки; 4 с подсказкой, 2 при повторе</span></div>
+      <div><dt>Ошибка</dt><dd>−2</dd><span>и серия начинается заново</span></div>
+      <div><dt>Серия</dt><dd>+3</dd><span>за каждые три ответа подряд</span></div>
+      <div><dt>Экзамен</dt><dd>+5</dd><span>за каждую верную задачу, от 70 %</span></div>
+    </dl>
+    <div class="lead__actions">
+      <button type="button" class="btn btn--primary" id="lead-join">Ввести имя</button>
+      <button type="button" class="quiet" id="lead-clear">Очистить лидерборд</button>
+    </div>
+    <p class="lead__note">Имена и результаты хранятся в этом браузере, поэтому у каждого компьютера свой список. Публичный рейтинг группы потребует отдельного хранилища на сервере.</p>
+  </section>
+
   <!-- Progress -->
   <section class="prog wrap" id="progress" aria-labelledby="prog-title">
     <div class="prog__head">
@@ -312,10 +342,27 @@
     <a href="#how">Как считается</a>
     <a href="#exam">Экзамен</a>
     <a href="#progress">Прогресс</a>
+    <a href="#leaderboard">Лидерборд</a>
     <a href="#calc-section">Калькулятор отходов</a>
   </nav>
   <p class="foot__note">Задачи составлены по сборнику «Решение задач на проценты». Нормы отходов и потерь взяты из Приложения 4 к Приказу ФСИН России № 818.</p>
 </footer>
+
+<dialog class="gate" id="gate" aria-labelledby="gate-title">
+  <form class="gate__form" id="gate-form" method="dialog">
+    <h2 class="gate__title" id="gate-title">Как вас зовут?</h2>
+    <p class="gate__lead">Введите имя: результат попадёт в лидерборд, а прогресс сохранится под этим именем.</p>
+    <label class="field">
+      <span class="field__label">Имя или фамилия и имя</span>
+      <input class="input" id="gate-name" type="text" autocomplete="name" maxlength="40" required aria-describedby="gate-help">
+    </label>
+    <p class="help" id="gate-help">До 40 символов. Имя можно поменять в любое время.</p>
+    <p class="gate__actions">
+      <button type="submit" class="btn btn--primary" value="ok">Продолжить</button>
+      <button type="button" class="btn btn--ghost" id="gate-cancel">Отмена</button>
+    </p>
+  </form>
+</dialog>
 
 <script src="assets/data.js"></script>
 <script src="assets/app.js"></script>

@@ -6,6 +6,8 @@
   var NUMERIC = TASKS.filter(function (t) { return t.kind !== 'эссе'; });
   var STORE = 'kartoshka-v1';
   var QUEST_STORE = 'kartoshka-quest-v1';
+  var BOARD_STORE = 'kartoshka-leaderboard-v1';
+  var NAME_STORE = 'kartoshka-user';
   var POINTS_ROOT = 10;   // первая попытка без подсказки
   var POINTS_KEPT = 4;    // первая попытка с подсказкой
   var PENALTY_HINT = 3;   // подсказка, если ответ ещё не сдан
@@ -41,6 +43,102 @@
     quest.score = 0; quest.streak = 0; quest.best = 0; quest.stations = {}; quest.examBest = 0;
     saveQuest();
   };
+
+  /* ---------- участники и лидерборд ---------- */
+  var board = loadBoard();
+  function loadBoard() {
+    try {
+      var rows = JSON.parse(localStorage.getItem(BOARD_STORE) || '{}');
+      return rows && typeof rows === 'object' ? rows : {};
+    } catch (e) {
+      return {};
+    }
+  }
+  function saveBoard() {
+    try { localStorage.setItem(BOARD_STORE, JSON.stringify(board)); } catch (e) { /* приватный режим */ }
+  }
+  function userName() {
+    try { return (localStorage.getItem(NAME_STORE) || '').trim().slice(0, 40); } catch (e) { return ''; }
+  }
+  function setUserName(name) {
+    try { localStorage.setItem(NAME_STORE, name); } catch (e) { /* приватный режим */ }
+    renderWho();
+  }
+  // Снимок текущего результата под именем участника: место пересчитывается при каждом сохранении.
+  function postScore() {
+    var name = userName();
+    if (!name) return;
+    var rows = Object.keys(board).map(function (n) { return board[n]; });
+    var better = rows.filter(function (r) { return r.name !== name && (r.score > quest.score || (r.score === quest.score && r.solved > stationDone())); }).length;
+    board[name] = {
+      name: name,
+      score: quest.score,
+      solved: stationDone(),
+      stars: Object.keys(quest.stations).reduce(function (n, id) { return n + starsOf(quest.stations[id].score); }, 0),
+      exam: quest.examBest,
+      at: Date.now(),
+      place: better + 1,
+    };
+    saveBoard();
+    renderBoard();
+  }
+  function renderWho() {
+    var name = userName();
+    var chip = $('nav-user');
+    if (chip) chip.textContent = name || 'не указан';
+    var start = $('start-btn');
+    if (start) start.textContent = name ? 'Начать решать' : 'Ввести имя';
+  }
+  function openGate() {
+    var dlg = $('gate');
+    if (!dlg) return false;
+    $('gate-name').value = userName();
+    if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+    else dlg.setAttribute('open', 'true');
+    $('gate-name').focus();
+    $('gate-name').select();
+    return true;
+  }
+  function closeGate() {
+    var dlg = $('gate');
+    if (!dlg) return;
+    if (typeof dlg.close === 'function') dlg.close();
+    else dlg.removeAttribute('open');
+  }
+  function saveName() {
+    var v = ($('gate-name').value || '').replace(/\s+/g, ' ').trim();
+    if (!v) { $('gate-name').setAttribute('aria-invalid', 'true'); $('gate-name').focus(); return false; }
+    $('gate-name').removeAttribute('aria-invalid');
+    setUserName(v.slice(0, 40));
+    postScore();
+    closeGate();
+    return true;
+  }
+  function fmtDate(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  }
+  function renderBoard() {
+    var rows = Object.keys(board).map(function (n) { return board[n]; });
+    rows.sort(function (a, b) { return b.score - a.score || b.exam - a.exam || a.at - b.at; });
+    var me = userName();
+    var body = $('lead-body'), empty = $('lead-empty');
+    if (!body) return;
+    body.innerHTML = rows.map(function (r, i) {
+      var place = i === 0 ? 'лидер' : i === 1 ? 'второе' : i === 2 ? 'третье' : String(i + 1);
+      return '<tr' + (r.name === me ? ' class="is-me"' : '') + '>' +
+        '<td class="num">' + (i + 1) + '</td>' +
+        '<td>' + esc(r.name) + (r.name === me ? ' <span class="lead__you">вы</span>' : '') + '<span class="lead__when">' + fmtDate(r.at) + '</span></td>' +
+        '<td class="num">' + r.score + '</td>' +
+        '<td class="num">' + r.solved + ' / ' + TASKS.length + '</td>' +
+        '<td>' + (r.exam ? r.exam + ' %' : 'не сдан') + '</td>' +
+        '<td>' + esc(place) + '</td>' +
+        '<td class="lead__act"><button type="button" class="quiet" data-remove="' + esc(r.name) + '">удалить</button></td>' +
+        '</tr>';
+    }).join('');
+    empty.hidden = rows.length > 0;
+  }
 
   /* ---------- утилиты ---------- */
   var $ = function (id) { return document.getElementById(id); };
@@ -167,6 +265,7 @@
     quest.streak = 0;
     saveQuest();
     renderHud();
+    postScore();
     return cost;
   }
 
@@ -212,7 +311,7 @@
     var t = TASKS[state.current];
     show('task');
     currentIsEssay = t.kind === 'эссе';
-    $('task-pos').innerHTML = 'Станция ' + (state.current + 1) + ' из ' + TASKS.length +
+    $('task-pos').innerHTML = 'Задача ' + (state.current + 1) + ' из ' + TASKS.length +
       (t.kind === 'эссе' ? ' · <b>босс</b>' : '') +
       (quest.stations[t.id] ? ' · сдана на ' + starText(starsOf(quest.stations[t.id].score)) : '');
     $('task-theme').textContent = 'Тема: ' + topicOf(t);
@@ -343,9 +442,11 @@
     var stars = starsOf(quest.stations[t.id].score);
     $('reward').innerHTML = '<span class="reward__pts">+' + gained + ' ' + pluralPoints(gained) + '</span>' +
       '<span class="reward__stars" aria-label="' + stars + ' из 3 звёзд">' + starText(stars) + '</span>' +
-      (bonus ? '<span class="reward__streak">серия ' + quest.streak + ' · бонус +' + bonus + '</span>' : '<span class="reward__streak">серия ' + quest.streak + ' подряд</span>');
+      (bonus ? '<span class="reward__streak">серия ' + quest.streak + ' · бонус +' + bonus + '</span>' : '<span class="reward__streak">серия ' + quest.streak + ' подряд</span>') +
+      (userName() ? '' : ' <button type="button" class="btn btn--ghost btn--sm" data-gate="save">Сохранить в лидерборд</button>');
     $('reward').hidden = false;
     renderList();
+    postScore();
   }
 
   function checkEssay(e) {
@@ -448,9 +549,10 @@
     if (passed) {
       quest.score += bonus;
       if (quest.best < quest.score) quest.best = quest.score;
-      // смена засчитывается, если экзамен лучше прошлого рекорда
       if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      if (record) { quest.examBest = pct; }
       saveQuest();
+      postScore();
       beep('star');
     }
     renderHud();
@@ -536,6 +638,7 @@
     });
     document.querySelectorAll('[data-start]').forEach(function (b) {
       b.addEventListener('click', function () {
+        if (!userName()) { state.pending = true; if (!openGate()) { state.pending = false; } return; }
         setMode('single');
         $('work').scrollIntoView({ block: 'start', behavior: 'smooth' });
         $('answer').focus({ preventScroll: true });
@@ -553,6 +656,34 @@
       renderTask();
       renderList();
       if (window.matchMedia('(max-width: 60rem)').matches) $('work').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    $('gate-form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      saveName();
+    });
+    $('gate-form').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); saveName(); }
+    });
+    $('gate-cancel').addEventListener('click', closeGate);
+    $('lead-join').addEventListener('click', openGate);
+    $('nav-user').addEventListener('click', openGate);
+    $('lead-clear').addEventListener('click', function () {
+      if (!window.confirm('Удалить все результаты из лидерборда в этом браузере?')) return;
+      board = {};
+      saveBoard();
+      renderBoard();
+    });
+    $('lead-body').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-remove]');
+      if (!b) return;
+      var name = b.getAttribute('data-remove');
+      if (!window.confirm('Удалить результат участника «' + name + '»?')) return;
+      delete board[name];
+      saveBoard();
+      renderBoard();
+    });
+    $('reward').addEventListener('click', function (e) {
+      if (e.target.closest('[data-gate]')) openGate();
     });
     $('answer-form').addEventListener('submit', function (e) { return currentIsEssay ? checkEssay(e) : checkNumeric(e); });
     $('next').addEventListener('click', nextInTrain);
@@ -581,6 +712,7 @@
       save();
       quest.reset();
       hintSpent = {};
+      postScore();
       renderList();
       renderProgress();
       renderTask();
@@ -592,7 +724,7 @@
     $('solution').addEventListener('toggle', function () {
       if ($('solution').open) spendHint(TASKS[state.current], 'solution', PENALTY_HINT);
     });
-    $('result-single').textContent = 'К карте станций';
+    /* текст кнопки задан в разметке */
   }
 
   /* ---------- запуск ---------- */
@@ -604,6 +736,8 @@
     $('calc-product').innerHTML = DATA.norms.cold.rows.map(function (r) {
       return '<option data-waste="' + r[1] + '">' + esc(r[0]) + '</option>';
     }).join('');
+    renderWho();
+    renderBoard();
     bind();
     state.current = firstOpen();
     renderList();
