@@ -362,7 +362,7 @@
     });
     var firstTry = !progress.solved[t.id];
     if (got.length >= Math.ceil(t.essayKeywords.length * 0.6)) {
-      showVerdict('ok', 'Разбор принят: вы затронули ' + got.length + ' из ' + t.essayKeywords.length + ' ключевых моментов. Босс повержен, сравните с эталоном ниже.');
+      showVerdict('ok', 'Разбор принят: вы затронули ' + got.length + ' из ' + t.essayKeywords.length + ' ключевых моментов. Сравните с эталоном ниже.');
       registerSolved(t, firstTry);
       awardStation(t, firstTry);
       $('solution').open = true;
@@ -456,9 +456,9 @@
     renderHud();
     show('result');
     beep('star');
-    $('result-title').textContent = passed ? 'Смена засчитана' : 'Смена не засчитана';
+    $('result-title').textContent = passed ? 'Экзамен сдан' : 'Экзамен не сдан';
     $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
-    $('result-note').textContent = (passed ? 'Шеф принял работу: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Смену можно пройти заново.') +
+    $('result-note').textContent = (passed ? 'Экзамен сдан: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Попробуйте ещё раз.') +
       (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
     $('result-list').innerHTML = rows.map(function (r) {
       return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + (r.ok ? 'верно' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t)) + '</span></li>';

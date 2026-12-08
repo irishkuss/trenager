@@ -31,8 +31,8 @@
   <!-- Quest -->
   <section class="quest wrap" id="quest" aria-labelledby="h1">
     <div class="quest__head">
-            <h1 id="h1">Пройди смену в картофельном цехе</h1>
-      <p class="quest__lead">На каждой станции смены ждёт одна задача. Ответ с первой попытки даёт 10 очков, подсказка минус 3, после ошибки решение открывается. Три станции подряд без ошибок дают бонус.</p>
+            <h1 id="h1">Задачи на отходы и потери</h1>
+      <p class="quest__lead">Двадцать три задачи выстроены в порядке от простых к сложным. Верный ответ с первой попытки даёт 10 очков, подсказка отнимает 3, после ошибки можно открыть решение. Три верных ответа подряд дают бонус.</p>
       <div class="quest__actions">
         <button type="button" class="btn btn--primary" data-start="single">Играть по станциям</button>
         <button type="button" class="btn btn--ghost" data-mode="exam">Экзамен</button>
@@ -58,7 +58,7 @@
           <button type="button" class="mode" aria-pressed="false" data-mode="exam">Экзамен: 10 задач</button>
         </div>
       </div>
-      <ol class="map" id="map" aria-label="Станции смены"></ol>
+      <ol class="map" id="map" aria-label="Список задач"></ol>
 
 
       <div class="quest__stage" id="work" tabindex="-1">
@@ -132,7 +132,7 @@
 
         <!-- result view -->
         <article class="card card--result" id="view-result" hidden>
-          <h2 class="card__title" id="result-title">Смена сдана</h2>
+          <h2 class="card__title" id="result-title">Экзамен сдан</h2>
           <p class="result__score" id="result-score" aria-live="polite"></p>
           <p class="result__note" id="result-note"></p>
           <ol class="result__list" id="result-list"></ol>
@@ -240,7 +240,7 @@
       <div><dt>Попыток</dt><dd id="stat-tries">0</dd></div>
       <div><dt>Без ошибок</dt><dd id="stat-clean">0</dd></div>
       <div><dt>Звёзд собрано</dt><dd id="stat-stars">0 из 69</dd></div>
-      <div><dt>Очки смены</dt><dd id="stat-quest">0</dd></div>
+      <div><dt>Очки за ответы</dt><dd id="stat-quest">0</dd></div>
     </dl>
     <table class="t t--topics">
       <caption class="sr">Результаты по темам</caption>
