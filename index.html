@@ -3,93 +3,72 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Тренажёр: очистка картофеля и проценты отходов</title>
-<meta name="description" content="Считайте проценты отходов и потерь картофеля так, как это делают в столовой: брутто, нетто, очистка, жарка, нормы по сезонам.">
+<title>Тренажёр: отходы и потери при обработке продуктов</title>
+<meta name="description" content="Тренажёр по производственному обучению: брутто, нетто, отходы и потери при обработке продуктов, нормы по сезонам.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Epilogue:wght@400;700&display=swap">
 <link rel="stylesheet" href="assets/style.css">
 </head>
 <body>
-<a class="skip" href="#work">К задаче</a>
+<a class="skip" href="#quest">К тренажёру</a>
 
 <header class="nav" id="top">
   <div class="wrap nav__in">
-    <a class="brand" href="#top" aria-label="К началу страницы">
+    <a class="brand" href="#top" aria-label="Тренажёр, к началу страницы">
       <svg class="brand__mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.4 2.6c4.4 0 8.6 3.9 8.6 9.6s-3.9 9.2-8.6 9.2S3.4 17.9 3.4 12.2 8 2.6 12.4 2.6Z"/><circle cx="9" cy="9.2" r="1.1"/><circle cx="14.2" cy="7.6" r="1"/><circle cx="16.4" cy="11.6" r=".9"/><circle cx="8.4" cy="14.4" r="1.1"/><circle cx="13" cy="16.6" r="1"/></svg>
-      <span>Проценты и картошка</span>
+      <span>Тренажёр</span>
     </a>
     <nav class="nav__links" aria-label="Разделы">
-      <a href="#prac">Задачи</a>
+      <a href="#quest">К началу</a>
       <a href="#norms">Нормы</a>
       <a href="#how">Как считается</a>
-      <a class="nav__go" href="#work">Решать</a>
-    </nav>
+          </nav>
   </div>
 </header>
 
 <main>
-  <!-- Hero -->
-  <section class="hero wrap" aria-labelledby="h1">
-    <div class="hero__text">
-      <h1 id="h1">Чисти картошку в процентах</h1>
-      <p class="hero__lead">Двадцать три задачи: брутто, нетто, отходы.</p>
-      <div class="hero__actions">
-        <button type="button" class="btn btn--primary" data-start="single">Решать задачи</button>
-        <a class="btn btn--ghost" href="#norms">Нормы</a>
+  <!-- Quest -->
+  <section class="quest wrap" id="quest" aria-labelledby="h1">
+    <div class="quest__head">
+            <h1 id="h1">Пройди смену в картофельном цехе</h1>
+      <p class="quest__lead">На каждой станции смены ждёт одна задача. Ответ с первой попытки даёт 10 очков, подсказка минус 3, после ошибки решение открывается. Три станции подряд без ошибок дают бонус.</p>
+      <div class="quest__actions">
+        <button type="button" class="btn btn--primary" data-start="single">Играть по станциям</button>
+        <button type="button" class="btn btn--ghost" data-mode="exam">Экзамен</button>
       </div>
     </div>
-    <div class="hero__calc" id="calc">
-      <form class="calc__form" id="calc-form">
-        <h2 class="field__label" id="calc-title">Картофель очищенный, отварной</h2>
-        <div class="field">
-          <label class="field__label" for="calc-gross">Масса брутто, кг</label>
-          <input class="input input--num" id="calc-gross" type="text" inputmode="decimal" value="10" autocomplete="off">
+
+    <div class="quest__board">
+      <header class="quest__status">
+        <dl class="quest__hud">
+          <div><dt>Очки</dt><dd id="hud-score">0</dd></div>
+          <div><dt>Серия</dt><dd id="hud-streak">0</dd></div>
+          <div><dt>Станции</dt><dd><span id="hud-stations">0</span> / <span id="hud-stations-total">23</span></dd></div>
+          <div><dt>Звёзды</dt><dd id="hud-stars">0</dd></div>
+        </dl>
+        <div class="quest__meter" aria-hidden="true"><span id="hud-meter"></span></div>
+      </header>
+
+      <div class="quest__maphead">
+        <p class="label quest__maplabel">23 станции, четыре из них боссы с разбором словами</p>
+        <div class="modes" role="group" aria-label="Режим работы" id="modes">
+          <button type="button" class="mode is-on" aria-pressed="true" data-mode="single">По станциям</button>
+          <button type="button" class="mode" aria-pressed="false" data-mode="train">Тренировка подряд</button>
+          <button type="button" class="mode" aria-pressed="false" data-mode="exam">Экзамен: 10 задач</button>
         </div>
-        <div class="field">
-          <label class="field__label" for="calc-month">Месяц</label>
-          <select class="input" id="calc-month"></select>
-        </div>
-      </form>
-      <dl class="calc__out">
-        <div><dt>Отходы</dt><dd><b id="calc-waste"></b></dd></div>
-        <div><dt>Нетто, кг</dt><dd><b id="calc-netto"></b></dd></div>
-        <div><dt>Потери</dt><dd><b id="calc-loss"></b></dd></div>
-        <div><dt>Выход, кг</dt><dd><b id="calc-out"></b></dd></div>
-      </dl>
-    </div>
-  </section>
+      </div>
+      <ol class="map" id="map" aria-label="Станции смены"></ol>
 
-  <div class="band band--rule" aria-hidden="true"></div>
 
-  <!-- Workbench -->
-  <section class="prac wrap" id="prac" aria-labelledby="prac-title">
-    <div class="prac__head">
-      <h2 id="prac-title">Рабочая строка</h2>
-      <p class="prac__intro" id="prac-intro">Выберите задачу слева, введите число и нажмите «Проверить».</p>
-    </div>
-
-    <div class="modes" role="group" aria-label="Режим работы">
-      <button type="button" class="mode is-on" data-mode="single">Выбрать задачу</button>
-      <button type="button" class="mode" data-mode="train">Тренировка подряд</button>
-      <button type="button" class="mode" data-mode="exam">Экзамен: 10 задач</button>
-    </div>
-
-    <div class="prac__grid">
-      <nav class="tasklist" aria-label="Список задач" id="tasklist">
-        <div class="tasklist__filters" role="group" aria-label="Фильтр по теме" id="filters"></div>
-        <ol id="tasks" class="tasklist__items"></ol>
-        <p class="tasklist__foot" id="list-progress">Решено 0 из 0</p>
-      </nav>
-
-      <div class="work" id="work" tabindex="-1">
-        <!-- single / train view -->
+      <div class="quest__stage" id="work" tabindex="-1">
+                <!-- single / train view -->
         <article class="card" id="view-task" aria-live="polite">
           <header class="card__head">
-            <p class="card__pos" id="task-pos">Задача 1 из 23</p>
+            <p class="card__pos" id="task-pos"></p>
             <p class="card__hint-theme" id="task-theme"></p>
           </header>
-          <h3 class="card__title" id="task-title"></h3>
+          <h2 class="card__title" id="task-title"></h2>
           <p class="card__text" id="task-text"></p>
           <dl class="given" id="task-given"></dl>
           <form class="answer" id="answer-form" autocomplete="off" novalidate>
@@ -115,6 +94,7 @@
             <p class="help" id="answer-help">Ответ можно вписать с запятой или точкой, до двух знаков после запятой.</p>
           </form>
           <p class="verdict" id="verdict" role="status" aria-live="polite" hidden></p>
+          <div class="reward" id="reward" hidden aria-live="polite"></div>
           <details class="solution" id="solution">
             <summary>Решение по шагам</summary>
             <ol class="solution__steps" id="steps"></ol>
@@ -131,8 +111,9 @@
             <p class="card__pos" id="exam-pos"></p>
             <p class="exam__clock" id="exam-clock" aria-live="off"></p>
           </header>
+          <p class="exam__brief" id="exam-brief">Экзамен: 10 задач за 15 минут без решений по шагам.</p>
           <div class="exam__bar" aria-hidden="true"><span id="exam-bar"></span></div>
-          <h3 class="card__title" id="exam-title"></h3>
+          <h2 class="card__title" id="exam-title"></h2>
           <p class="card__text" id="exam-text"></p>
           <dl class="given" id="exam-given"></dl>
           <label class="field field--grow">
@@ -151,12 +132,13 @@
 
         <!-- result view -->
         <article class="card card--result" id="view-result" hidden>
-          <h3 class="card__title" id="result-title">Результат</h3>
+          <h2 class="card__title" id="result-title">Смена сдана</h2>
           <p class="result__score" id="result-score" aria-live="polite"></p>
+          <p class="result__note" id="result-note"></p>
           <ol class="result__list" id="result-list"></ol>
           <div class="result__actions">
-            <button type="button" class="btn btn--primary" id="result-again">Ещё раз</button>
-            <button type="button" class="btn btn--ghost" id="result-single">Выбрать задачу</button>
+            <button type="button" class="btn btn--primary" id="result-again">Новая смена</button>
+            <button type="button" class="btn btn--ghost" id="result-single">К карте станций</button>
           </div>
         </article>
       </div>
@@ -257,6 +239,8 @@
       <div><dt>Из</dt><dd id="stat-total">23</dd></div>
       <div><dt>Попыток</dt><dd id="stat-tries">0</dd></div>
       <div><dt>Без ошибок</dt><dd id="stat-clean">0</dd></div>
+      <div><dt>Звёзд собрано</dt><dd id="stat-stars">0 из 69</dd></div>
+      <div><dt>Очки смены</dt><dd id="stat-quest">0</dd></div>
     </dl>
     <table class="t t--topics">
       <caption class="sr">Результаты по темам</caption>
@@ -265,19 +249,70 @@
     </table>
     <p class="prog__actions"><button type="button" class="quiet" id="reset-progress">Сбросить прогресс</button></p>
   </section>
+  <div class="band band--rule" aria-hidden="true"></div>
+
+  <!-- Calculator -->
+  <section class="calcsec wrap" id="calc-section" aria-labelledby="calc-heading">
+    <div class="calcsec__head">
+      <h2 id="calc-heading">Калькулятор отходов</h2>
+      <p>Введите массу брутто и месяц заготовки: калькулятор возьмёт норму отходов брутто по дате и потери при тепловой обработке от массы нетто.</p>
+    </div>
+    <div class="calcsec__grid">
+      <div class="calc">
+        <form class="calc__form" id="calc-form">
+          <h3 class="field__label" id="calc-title">Картофель очищенный, отварной</h3>
+          <div class="field">
+            <label class="field__label" for="calc-gross">Масса брутто, кг</label>
+            <input class="input input--num" id="calc-gross" type="text" inputmode="decimal" value="10" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field__label" for="calc-month">Месяц</label>
+            <select class="input" id="calc-month"></select>
+          </div>
+        </form>
+        <dl class="calc__out" aria-live="polite">
+          <div><dt>Отходы при очистке</dt><dd><b id="calc-waste"></b></dd></div>
+          <div><dt>Нетто, кг</dt><dd><b id="calc-netto"></b></dd></div>
+          <div><dt>Потери при варке</dt><dd><b id="calc-loss"></b></dd></div>
+          <div><dt>Выход отварного, кг</dt><dd><b id="calc-out"></b></dd></div>
+        </dl>
+        <p class="calc__note" id="calc-note-step">Отходы = брутто × % отходов ÷ 100. Потери = нетто × 3 % ÷ 100. Выход = нетто − потери.</p>
+      </div>
+      <div class="calc">
+        <form class="calc__form" id="calc-form-other">
+          <h3 class="field__label">Другой продукт</h3>
+          <div class="field">
+            <label class="field__label" for="calc-gross-other">Масса брутто, кг</label>
+            <input class="input input--num" id="calc-gross-other" type="text" inputmode="decimal" value="10" autocomplete="off">
+          </div>
+          <div class="field">
+            <label class="field__label" for="calc-product">Продукт</label>
+            <select class="input" id="calc-product"></select>
+          </div>
+        </form>
+        <dl class="calc__out" aria-live="polite">
+          <div><dt>Отходы, кг</dt><dd><b id="calc-waste-other"></b></dd></div>
+          <div><dt>Нетто, кг</dt><dd><b id="calc-netto-other"></b></dd></div>
+        </dl>
+        <p class="calc__note" id="calc-product-note">Нормы отходов от массы брутто из таблицы «Нормы».</p>
+      </div>
+    </div>
+  </section>
+
 </main>
 
 <footer class="foot wrap">
   <div class="foot__brand">
-    <p class="foot__name">Проценты и картошка</p>
-    <p>Тренажёр по производственному обучению, профессия «повар-кондитер».</p>
+    <p class="foot__name">Тренажёр</p>
+    <p>Тренажёр по производственному обучению, профессия «повар-кондитер»: проценты отходов и потерь при обработке продуктов.</p>
   </div>
   <nav class="foot__nav" aria-label="Ссылки в подвале">
-    <a href="#prac">Задачи</a>
+    <a href="#quest">К началу</a>
     <a href="#norms">Нормы</a>
     <a href="#how">Как считается</a>
     <a href="#exam">Экзамен</a>
     <a href="#progress">Прогресс</a>
+    <a href="#calc-section">Калькулятор отходов</a>
   </nav>
   <p class="foot__note">Задачи составлены по сборнику «Решение задач на проценты». Нормы отходов и потерь взяты из Приложения 4 к Приказу ФСИН России № 818.</p>
 </footer>

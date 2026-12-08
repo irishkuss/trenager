@@ -5,6 +5,12 @@
   var TASKS = DATA.tasks;
   var NUMERIC = TASKS.filter(function (t) { return t.kind !== 'эссе'; });
   var STORE = 'kartoshka-v1';
+  var QUEST_STORE = 'kartoshka-quest-v1';
+  var POINTS_ROOT = 10;   // первая попытка без подсказки
+  var POINTS_KEPT = 4;    // первая попытка с подсказкой
+  var PENALTY_HINT = 3;   // подсказка, если ответ ещё не сдан
+  var POINTS_REDO = 2;    // станция сдана со второй попытки и дальше
+  var STREAK_BONUS = 3;   // каждая третья станция подряд с первой попытки
 
   /* ---------- состояние ---------- */
   var progress = load();
@@ -19,6 +25,22 @@
   function save() {
     try { localStorage.setItem(STORE, JSON.stringify(progress)); } catch (e) { /* приватный режим */ }
   }
+  var quest = loadQuest();
+  function loadQuest() {
+    try {
+      var q = JSON.parse(localStorage.getItem(QUEST_STORE) || '{}');
+      return { score: q.score || 0, streak: q.streak || 0, best: q.best || 0, stations: q.stations || {}, examBest: q.examBest || 0 };
+    } catch (e) {
+      return { score: 0, streak: 0, best: 0, stations: {}, examBest: 0 };
+    }
+  }
+  function saveQuest() {
+    try { localStorage.setItem(QUEST_STORE, JSON.stringify(quest)); } catch (e) { /* приватный режим */ }
+  }
+  quest.reset = function () {
+    quest.score = 0; quest.streak = 0; quest.best = 0; quest.stations = {}; quest.examBest = 0;
+    saveQuest();
+  };
 
   /* ---------- утилиты ---------- */
   var $ = function (id) { return document.getElementById(id); };
@@ -61,49 +83,91 @@
     views.result.hidden = view !== 'result';
   }
 
-  function renderList() {
-    var ol = $('tasks');
+  /* ---------- квест: карта станций и счёт ---------- */
+  // Мелодии квеста: без звука очки и звёзды читаются только глазами.
+  function beep(kind) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try {
+      if (!beep.ctx) beep.ctx = new AC();
+      var ctx = beep.ctx;
+      if (ctx.state === 'suspended') ctx.resume();
+      var seq = {
+        right: [[660, 0], [880, 0.09]],
+        wrong: [[220, 0], [165, 0.1]],
+        star: [[1046, 0], [1318, 0.08]],
+      }[kind] || [[440, 0]];
+      seq.forEach(function (n) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = n[0];
+        var t = ctx.currentTime + n[1];
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(0.06, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+        o.connect(g).connect(ctx.destination);
+        o.start(t); o.stop(t + 0.18);
+      });
+    } catch (e) { /* браузер без звука тоже умеет */ }
+  }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) beep = function () {};
+
+  function pluralPoints(n) { return n % 10 === 1 && n % 100 !== 11 ? 'очко' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'очка' : 'очков'); }
+  function starsOf(score) { return score >= 10 ? 3 : score >= 6 ? 2 : score > 0 ? 1 : 0; }
+  function starText(n) { return ['', '★', '★★', '★★★'][n]; }
+  function stationDone(id) { return id ? !!quest.stations[id] : Object.keys(quest.stations).length; }
+  function solvedCount() { return Object.keys(progress.solved).length; }
+
+  function renderMap() {
+    var ol = $('map');
     ol.innerHTML = '';
     TASKS.forEach(function (t, i) {
-      var topic = topicOf(t);
-      if (state.filter !== 'all' && topic !== state.filter) return;
+      var st = quest.stations[t.id];
       var li = document.createElement('li');
-      var done = progress.solved[t.id];
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'tl';
-      btn.dataset.idx = i;
-      btn.dataset.done = done ? 'true' : 'false';
-      btn.setAttribute('aria-current', i === state.current && state.mode === 'single' ? 'true' : 'false');
-      btn.innerHTML =
-        '<span class="tl__num">' + String(i + 1).padStart(2, '0') + '</span>' +
-        '<span class="tl__title">' + esc(t.title) + '</span>' +
-        '<span class="tl__state">' + (done ? 'решено' : '') + '</span>';
-      li.appendChild(btn);
-      ol.appendChild(li);
-    });
-    var solved = Object.keys(progress.solved).length;
-    $('list-progress').textContent = 'Решено ' + solved + ' из ' + TASKS.length;
-  }
-
-  function renderFilters() {
-    var topics = [];
-    TASKS.forEach(function (t) { var k = topicOf(t); if (topics.indexOf(k) < 0) topics.push(k); });
-    var box = $('filters');
-    box.innerHTML = '';
-    [['all', 'Все']].concat(topics.map(function (k) { return [k, k]; })).forEach(function (pair) {
+      li.style.setProperty('--i', i);
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'chip' + (state.filter === pair[0] ? ' is-on' : '');
-      b.textContent = pair[1];
-      b.dataset.filter = pair[0];
-      b.addEventListener('click', function () {
-        state.filter = pair[0];
-        renderFilters();
-        renderList();
-      });
-      box.appendChild(b);
+      b.className = 'map__node' + (st ? '' : ' is-locked');
+      b.dataset.idx = i;
+      b.dataset.done = st ? 'true' : 'false';
+      b.dataset.boss = t.kind === 'эссе' ? 'true' : 'false';
+      b.setAttribute('aria-current', i === state.current && state.mode === 'single' ? 'true' : 'false');
+      b.innerHTML = '<span class="map__num">' + String(i + 1).padStart(2, '0') + (st ? ' · сдана' : '') + '</span>' +
+        '<span class="map__title">' + esc(t.title) + '</span>' +
+        (st ? '<span class="map__stars">' + starText(starsOf(st.score)) + '</span>' : '');
+      li.appendChild(b);
+      ol.appendChild(li);
     });
+    var cur = ol.querySelector('.map__node[aria-current="true"]');
+    if (cur && cur.scrollIntoView) cur.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+  }
+
+  function renderHud(compact) {
+    $('hud-score').textContent = quest.score;
+    $('hud-streak').textContent = quest.streak;
+    $('hud-stations').textContent = stationDone();
+    $('hud-stations-total').textContent = TASKS.length;
+    $('hud-stars').textContent = Object.keys(quest.stations).reduce(function (n, id) { return n + starsOf(quest.stations[id].score); }, 0);
+    $('hud-meter').style.transform = 'scaleX(' + (stationDone() / TASKS.length) + ')';
+    // на телефоне карта и условие не влезают в один экран вместе
+    var hud = document.querySelector('.quest__status');
+    if (hud) hud.hidden = !!compact;
+  }
+
+  function renderList() { renderMap(); renderHud(); }
+
+  // Подсказка стоит очков: открыть «решение по шагам» ещё дороже.
+  var hintSpent = {};
+  function spendHint(t, what, cost) {
+    var key = t.id + ':' + what;
+    if (hintSpent[key]) return 0;
+    hintSpent[key] = true;
+    if (stationDone(t.id)) return 0;
+    quest.score = Math.max(0, quest.score - cost);
+    quest.streak = 0;
+    saveQuest();
+    renderHud();
+    return cost;
   }
 
   function setMode(mode) {
@@ -118,16 +182,20 @@
     if (mode === 'train') {
       state.trainQueue = NUMERIC.map(function (t) { return TASKS.indexOf(t); }).sort(function () { return Math.random() - 0.5; });
       state.current = state.trainQueue[0];
-      $('prac-intro').textContent = 'Тренировка подряд: задачи идут в случайном порядке, каждая — один балл за правильный ответ.';
+      
     } else {
-      $('prac-intro').textContent = 'Выберите задачу слева, введите число и нажмите «Проверить».';
+      
     }
     renderTask();
     renderList();
   }
 
+  function firstOpen() {
+    var i = TASKS.findIndex(function (t) { return !quest.stations[t.id]; });
+    return i < 0 ? 0 : i;
+  }
   function nextInTrain() {
-    if (state.mode !== 'train') { state.current = (state.current + 1) % TASKS.length; renderTask(); renderList(); return; }
+    if (state.mode !== 'train') { state.current = firstOpen(); renderTask(); renderList(); return; }
     var pos = state.trainQueue.indexOf(state.current);
     if (pos < 0 || pos === state.trainQueue.length - 1) {
       state.trainQueue = NUMERIC.map(function (t) { return TASKS.indexOf(t); }).sort(function () { return Math.random() - 0.5; });
@@ -144,7 +212,9 @@
     var t = TASKS[state.current];
     show('task');
     currentIsEssay = t.kind === 'эссе';
-    $('task-pos').textContent = 'Задача ' + (state.current + 1) + ' из ' + TASKS.length;
+    $('task-pos').innerHTML = 'Станция ' + (state.current + 1) + ' из ' + TASKS.length +
+      (t.kind === 'эссе' ? ' · <b>босс</b>' : '') +
+      (quest.stations[t.id] ? ' · сдана на ' + starText(starsOf(quest.stations[t.id].score)) : '');
     $('task-theme').textContent = 'Тема: ' + topicOf(t);
     $('task-title').textContent = t.title;
     $('task-text').innerHTML = t.text;
@@ -165,9 +235,12 @@
     $('answer-help').textContent = 'Ответ можно вписать с запятой или точкой, до двух знаков после запятой.' + (t.unit ? ' Укажите массу в ' + t.unit + '.' : '');
     $('verdict').hidden = true;
     $('verdict').className = 'verdict';
+    $('reward').hidden = true;
+    $('reward').innerHTML = '';
     $('hint-text').hidden = true;
     $('hint').hidden = !t.hint;
-    $('hint').textContent = 'Подсказка';
+    $('hint').textContent = 'Подсказка (−' + PENALTY_HINT + ' очка)';
+    $('hint').disabled = false;
     $('solution').open = false;
     var steps = $('steps');
     steps.innerHTML = '';
@@ -192,7 +265,9 @@
     $('next').hidden = state.mode === 'single';
     $('next-essay').hidden = state.mode === 'single';
     if (!currentIsEssay) $('check').textContent = state.mode === 'single' ? 'Проверить' : 'Проверить и дальше';
-    if (!currentIsEssay) $('answer').focus({ preventScroll: true });
+    var narrow = window.matchMedia('(max-width: 60rem)').matches;
+    renderHud(narrow);
+    if (!currentIsEssay && !narrow) $('answer').focus({ preventScroll: true });
   }
 
   function registerSolved(t, firstTry) {
@@ -231,6 +306,7 @@
     if (diff <= tol(t) + 1e-9) {
       showVerdict('ok', 'Верно: ' + fmt(t.answer, 2) + unitSuffix(t) + '.');
       registerSolved(t, firstTry);
+      awardStation(t, firstTry);
       return;
     }
     // близко: ошибка в последних знаках или перепутаны килограммы и проценты
@@ -240,8 +316,36 @@
     } else if (t.kind === 'проценты' && Math.abs(val - t.answer * 10) < 0.11) {
       showVerdict('no', 'Похоже, проценты записаны долей: 0,3 — это 30 %. Ответ ждёт число процентов.');
     } else {
-      showVerdict('no', 'Не сходится. Ваш ответ ' + fmt(val, 2) + unitSuffix(t) + ', а нужно ' + fmt(t.answer, 2) + unitSuffix(t) + '. Откройте решение и найдите, где процентность взята от другого числа.');
+      showVerdict('no', 'Не сходится. Ваш ответ ' + fmt(val, 2) + unitSuffix(t) + ', а нужно ' + fmt(t.answer, 2) + unitSuffix(t) + '. Сняли баллы и обнулили серию: откройте подсказку и найдите, от какого числа берётся процент.');
     }
+    beep('wrong');
+    if (!stationDone(t.id)) {
+      quest.streak = 0;
+      quest.score = Math.max(0, quest.score - 2);
+      saveQuest();
+      renderHud();
+    }
+  }
+
+  /* Очки за станцию: первая попытка без подсказки — 10, с подсказкой — 4, повтор — 2. Каждая третья подряд +3. */
+  function awardStation(t, firstTry) {
+    var prev = quest.stations[t.id];
+    var base = firstTry ? (hintSpent[t.id + ':hint'] || hintSpent[t.id + ':solution'] ? POINTS_KEPT : POINTS_ROOT) : POINTS_REDO;
+    var gained = prev ? Math.max(0, base - prev.score) : base;
+    if (!prev) quest.streak += 1;
+    var bonus = 0;
+    if (quest.streak > 0 && quest.streak % 3 === 0) { bonus = STREAK_BONUS; gained += bonus; }
+    quest.score += gained;
+    quest.stations[t.id] = { score: Math.max(prev ? prev.score : 0, base + bonus), at: Date.now() };
+    if (quest.score > quest.best) quest.best = quest.score;
+    saveQuest();
+    beep('star');
+    var stars = starsOf(quest.stations[t.id].score);
+    $('reward').innerHTML = '<span class="reward__pts">+' + gained + ' ' + pluralPoints(gained) + '</span>' +
+      '<span class="reward__stars" aria-label="' + stars + ' из 3 звёзд">' + starText(stars) + '</span>' +
+      (bonus ? '<span class="reward__streak">серия ' + quest.streak + ' · бонус +' + bonus + '</span>' : '<span class="reward__streak">серия ' + quest.streak + ' подряд</span>');
+    $('reward').hidden = false;
+    renderList();
   }
 
   function checkEssay(e) {
@@ -258,10 +362,12 @@
     });
     var firstTry = !progress.solved[t.id];
     if (got.length >= Math.ceil(t.essayKeywords.length * 0.6)) {
-      showVerdict('ok', 'Разбор принят: вы затронули ' + got.length + ' из ' + t.essayKeywords.length + ' ключевых моментов. Сравните с эталоном ниже.');
+      showVerdict('ok', 'Разбор принят: вы затронули ' + got.length + ' из ' + t.essayKeywords.length + ' ключевых моментов. Босс повержен, сравните с эталоном ниже.');
       registerSolved(t, firstTry);
+      awardStation(t, firstTry);
       $('solution').open = true;
     } else {
+      beep('wrong');
       showVerdict('near', 'В ответе ' + got.length + ' из ' + t.essayKeywords.length + ' ключевых моментов. Добавьте, что именно происходит с массой и с технологией, и сравните с эталоном.');
       $('solution').open = true;
     }
@@ -273,7 +379,7 @@
     var pool = NUMERIC.slice().sort(function () { return Math.random() - 0.5; }).slice(0, 10);
     state.exam = { pool: pool, answers: new Array(pool.length).fill(''), idx: 0, started: Date.now(), left: EXAM_MINUTES * 60 };
     show('exam');
-    $('prac-intro').textContent = 'Экзамен: 10 задач за 15 минут без решений по шагам.';
+    $('exam-brief').textContent = 'Экзамен: 10 задач за 15 минут без решений по шагам.';
     renderExam();
     startTimer();
   }
@@ -305,7 +411,7 @@
     $('exam-unit').textContent = unitSuffix(t);
     $('exam-answer').value = ex.answers[ex.idx] || '';
     $('exam-prev').disabled = ex.idx === 0;
-    $('exam-next').textContent = ex.idx === ex.pool.length - 1 ? 'К последнему ответу' : 'Следующая';
+    $('exam-next').textContent = ex.idx === ex.pool.length - 1 ? 'К ведомости' : 'Следующая';
     $('exam-bar').style.transform = 'scaleX(' + (ex.idx / ex.pool.length) + ')';
     $('exam-answer').focus({ preventScroll: true });
   }
@@ -335,10 +441,25 @@
     save();
     renderList();
     renderProgress();
-    show('result');
     var pct = Math.round((right / ex.pool.length) * 100);
-    $('result-title').textContent = pct >= 70 ? 'Экзамен сдан' : 'Экзамен не сдан';
+    var passed = pct >= 70;
+    var bonus = right * 5;
+    var record = false;
+    if (passed) {
+      quest.score += bonus;
+      if (quest.best < quest.score) quest.best = quest.score;
+      // смена засчитывается, если экзамен лучше прошлого рекорда
+      if (pct > quest.examBest) { quest.examBest = pct; record = true; }
+      saveQuest();
+      beep('star');
+    }
+    renderHud();
+    show('result');
+    beep('star');
+    $('result-title').textContent = passed ? 'Смена засчитана' : 'Смена не засчитана';
     $('result-score').textContent = right + ' из ' + ex.pool.length + ' · ' + pct + ' %';
+    $('result-note').textContent = (passed ? 'Шеф принял работу: +' + bonus + ' очков.' : 'Нужно 70 % или больше. Смену можно пройти заново.') +
+      (record ? ' Новый рекорд процента.' : quest.examBest ? ' Лучший процент: ' + quest.examBest + ' %.' : '');
     $('result-list').innerHTML = rows.map(function (r) {
       return '<li class="' + (r.ok ? 'ok' : 'no') + '"><span>' + esc(r.t.title) + '</span><span>' + (r.ok ? 'верно' : 'нужно ' + fmt(r.t.answer, 2) + unitSuffix(r.t)) + '</span></li>';
     }).join('');
@@ -351,6 +472,9 @@
     $('stat-total').textContent = TASKS.length;
     $('stat-tries').textContent = progress.tries;
     $('stat-clean').textContent = progress.clean;
+    var stars = Object.keys(quest.stations).reduce(function (n, id) { return n + starsOf(quest.stations[id].score); }, 0);
+    $('stat-stars').textContent = stars + ' из ' + TASKS.length * 3;
+    $('stat-quest').textContent = quest.score;
     var byTopic = {};
     TASKS.forEach(function (t) {
       var k = topicOf(t);
@@ -364,7 +488,7 @@
     }).join('');
   }
 
-  /* ---------- калькулятор в hero ---------- */
+  /* ---------- калькулятор отходов внизу страницы ---------- */
   var MONTHS = [
     ['Январь', 35], ['Февраль', 35], ['Март', 40], ['Апрель', 40], ['Май', 40], ['Июнь', 40],
     ['Июль', 40], ['Август', 40], ['Сентябрь', 25], ['Октябрь', 25], ['Ноябрь', 30], ['Декабрь', 30],
@@ -383,6 +507,19 @@
     $('calc-netto').textContent = fmt(netto);
     $('calc-loss').textContent = fmt(lossKg) + ' кг';
     $('calc-out').textContent = fmt(out);
+    $('calc-note-step').textContent = 'Отходы ' + waste + ' % на массу брутто, потери при варке ' + HEAT + ' % от нетто. От брутто до выхода ' + fmt(gross ? out / gross * 100 : 0) + ' %.';
+  }
+  // Второй калькулятор: любой продукт из таблицы норм, только очистка.
+  function calcOther() {
+    var gross = parseNum($('calc-gross-other').value);
+    var sel = $('calc-product');
+    if (isNaN(gross)) gross = 0;
+    if (!sel.options.length) return;
+    var waste = Number(sel.options[sel.selectedIndex].getAttribute('data-waste'));
+    var wasteKg = gross * waste / 100;
+    $('calc-waste-other').textContent = fmt(wasteKg) + ' кг';
+    $('calc-netto-other').textContent = fmt(gross - wasteKg);
+    $('calc-product-note').textContent = sel.options[sel.selectedIndex].text + ': отходы ' + waste + ' % на массу брутто.';
   }
 
   /* ---------- нормы: таблицы ---------- */
@@ -404,11 +541,14 @@
         $('answer').focus({ preventScroll: true });
       });
     });
-    $('tasks').addEventListener('click', function (e) {
-      var b = e.target.closest('.tl');
+    $('map').addEventListener('click', function (e) {
+      var b = e.target.closest('.map__node');
       if (!b) return;
       state.mode = 'single';
-      document.querySelectorAll('.mode').forEach(function (m) { m.classList.toggle('is-on', m.dataset.mode === 'single'); });
+      document.querySelectorAll('.mode').forEach(function (m) {
+        m.classList.toggle('is-on', m.dataset.mode === 'single');
+        m.setAttribute('aria-pressed', m.dataset.mode === 'single' ? 'true' : 'false');
+      });
       state.current = Number(b.dataset.idx);
       renderTask();
       renderList();
@@ -419,9 +559,11 @@
     $('next-essay').addEventListener('click', nextInTrain);
     $('hint').addEventListener('click', function () {
       var t = TASKS[state.current];
-      $('hint-text').textContent = t.hint || '';
+      var spent = spendHint(t, 'hint', PENALTY_HINT);
+      $('hint-text').textContent = (t.hint || '') + (spent ? ' (−' + spent + ' очков)' : '');
       $('hint-text').hidden = false;
       $('hint').textContent = 'Подсказка показана';
+      $('hint').disabled = true;
     });
     $('exam-prev').addEventListener('click', function () { moveExam(-1); });
     $('exam-next').addEventListener('click', function () { moveExam(1); });
@@ -437,11 +579,20 @@
       if (!window.confirm('Сбросить весь прогресс в этом браузере?')) return;
       progress = { solved: {}, topics: {}, tries: 0, clean: 0 };
       save();
+      quest.reset();
+      hintSpent = {};
       renderList();
       renderProgress();
+      renderTask();
     });
     $('calc-form').addEventListener('input', calc);
     $('calc-form').addEventListener('change', calc);
+    $('calc-form-other').addEventListener('input', calcOther);
+    $('calc-form-other').addEventListener('change', calcOther);
+    $('solution').addEventListener('toggle', function () {
+      if ($('solution').open) spendHint(TASKS[state.current], 'solution', PENALTY_HINT);
+    });
+    $('result-single').textContent = 'К карте станций';
   }
 
   /* ---------- запуск ---------- */
@@ -450,9 +601,11 @@
       return '<option value="' + m[1] + '"' + (m[0] === 'Ноябрь' ? ' selected' : '') + '>' + m[0] + '</option>';
     }).join('');
     $('stat-total').textContent = TASKS.length;
-    $('list-progress').textContent = 'Решено 0 из ' + TASKS.length;
+    $('calc-product').innerHTML = DATA.norms.cold.rows.map(function (r) {
+      return '<option data-waste="' + r[1] + '">' + esc(r[0]) + '</option>';
+    }).join('');
     bind();
-    renderFilters();
+    state.current = firstOpen();
     renderList();
     renderTask();
     renderProgress();
@@ -460,6 +613,7 @@
     fillTable('norms-heat', DATA.norms.potatoHeat.rows);
     fillTable('norms-other', DATA.norms.cold.rows);
     calc();
+    calcOther();
   }
   init();
 })();
